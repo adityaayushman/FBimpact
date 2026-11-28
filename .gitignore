@@ -52,3 +52,4 @@ next-env.d.ts
 # Colab hand-off: the data/checkpoint bundles and returned results are derived, not source.
 colab/*.zip
 colab_results/
+.pytest_tmp/

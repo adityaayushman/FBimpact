@@ -1,8 +1,9 @@
 IEEE manuscript: "Anticipating Falls from Skeletal Pose"
 =========================================================
 
-Contents: 12 pages in IEEE two-column format; 7 figures (processing chain, network architecture,
-evaluation workflow, and four results graphs); 11 tables; 4 algorithms; 8 equations; 19 references.
+Contents: 8 pages in IEEE two-column format; 2 figures (processing chain; combined headline-results
+grid covering the UR Fall ablation, confirmation, held-out-domain and faithfulness results); 4 tables;
+1 algorithm; 8 equations; 19 references.
 
 Files
   fbimpact_ieee.tex            the manuscript, IEEEtran class (this is the file to submit / edit)
@@ -35,4 +36,4 @@ Regenerate
   python paper/check_tex.py        static checks on the .tex
   python paper/build_docx.py       the Word version
   python scripts/verify_results.py recompute every reported number from the run folders
-  python scripts/urfall_paired.py  the UR Fall paired bootstrap intervals (Table VI)
+  python scripts/urfall_paired.py  the UR Fall paired bootstrap intervals (reported in prose, Section IV-A)

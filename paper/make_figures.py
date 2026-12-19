@@ -308,6 +308,121 @@ def fig_protocol() -> None:
     save(fig, "fig3_protocol")
 
 
+# ---------------------------------------------------------------------------------------- Combined results grid
+def fig_results_grid() -> None:
+    """All four result plots (UR Fall ablation, confirmation grid, held-out domain, faithfulness)
+    as one compact 2x3 panel figure, so every result keeps a chart without using five separate floats."""
+    fig, axes = plt.subplots(2, 3, figsize=(7.16, 4.35))
+    ((ax_urfall, ax_conf_a, ax_conf_b), (ax_heldout, ax_faith_a, ax_faith_b)) = axes
+
+    # (a) UR Fall ablation recall
+    data = rows(ROOT / "results" / "urfd" / "runs.csv")
+    names = [("no_preimpact_loss", "No pre-impact loss"), ("no_grounding", "No grounding head"), ("baseline_stgcn", "Baseline ST-GCN"),
+             ("ours_preimpact", "Full model ($\\lambda$=1.5)"), ("no_velocity", "No velocity features"), ("no_temporal", "No temporal modelling")]
+    per_seed: dict[str, dict[int, list[float]]] = defaultdict(lambda: defaultdict(lambda: [0.0, 0.0]))
+    for r in data:
+        cell = per_seed[r["config"]][int(float(r["seed"]))]
+        cell[0] += float(r["num_warned"])
+        cell[1] += float(r["num_falls"])
+    for i, (key, label) in enumerate(reversed(names)):
+        vals = [w / f for w, f in per_seed[key].values()]
+        pooled = sum(w for w, _ in per_seed[key].values()) / sum(f for _, f in per_seed[key].values())
+        ax_urfall.scatter(vals, [i] * len(vals), s=12, color=GREY, zorder=2, label="per seed" if i == 0 else None)
+        ax_urfall.scatter([pooled], [i], marker="D", s=22, color=ACCENT if key == "ours_preimpact" else INK, zorder=3, label="pooled" if i == 0 else None)
+    ax_urfall.set_yticks(range(len(names)))
+    ax_urfall.set_yticklabels([n for _, n in reversed(names)], fontsize=6.3)
+    ax_urfall.set_xlim(0.2, 0.95)
+    ax_urfall.set_ylim(-0.6, len(names) - 0.4)
+    ax_urfall.set_xlabel("Recall on UR Fall")
+    ax_urfall.grid(axis="x", lw=0.3, color="#cccccc")
+    ax_urfall.legend(loc="lower right", handletextpad=0.2, borderpad=0.1, fontsize=6.3)
+    ax_urfall.set_title("(a) UR Fall ablations", fontsize=8)
+
+    # (b), (c) Confirmation grid
+    by_seed = rows(ROOT / "results" / "analysis" / "arms_by_seed.csv")
+    fa = {(r["arm"], int(r["seed"])): float(r["fa"]) for r in by_seed}
+    matched = rows(ROOT / "results" / "analysis" / "matched_recall.csv")
+    seeds = [1, 2, 3, 4]
+    for arm, label, style, color in (("combined", "B (14-channel)", "o-", INK), ("combined_phases", "C (+ four-phase)", "s--", ACCENT)):
+        ax_conf_a.plot(seeds, [fa[(arm, s)] for s in seeds], style, ms=4, lw=0.9, color=color, label=label, mfc="white" if arm != "combined" else color)
+    ax_conf_a.set_xticks(seeds)
+    ax_conf_a.set_xlabel("Training seed")
+    ax_conf_a.set_ylabel("False alarms (count)")
+    ax_conf_a.set_ylim(60, 150)
+    ax_conf_a.grid(lw=0.3, color="#cccccc")
+    ax_conf_a.legend(loc="upper right", fontsize=6.3)
+    ax_conf_a.set_title("(b) Per-seed FA, arm B v. C", fontsize=8)
+    arms = [("combined_xyv", "A"), ("combined", "B"), ("combined_phases", "C"), ("combined_nocons", "D")]
+    for i, (arm, tag) in enumerate(arms):
+        for lvl, off, mk in (("0.6", -0.17, "o"), ("0.65", 0.17, "s")):
+            v = [float(r["fa_per_hour"]) for r in matched if r["arm"] == arm and r["recall_level"] == lvl and r["seed"] in ("1", "2", "3", "4") and r["fa_per_hour"]]
+            m = sum(v) / len(v)
+            ax_conf_b.errorbar([i + off], [m], yerr=[[m - min(v)], [max(v) - m]], fmt=mk, ms=4, color=INK if lvl == "0.6" else ACCENT, mfc=INK if lvl == "0.6" else "white", capsize=2, lw=0.8,
+                                label=f"recall {float(lvl):.2f}" if i == 0 else None)
+    ax_conf_b.set_xticks(range(4))
+    ax_conf_b.set_xticklabels([t for _, t in arms])
+    ax_conf_b.set_xlabel("Arm")
+    ax_conf_b.set_ylabel("FA per hour")
+    ax_conf_b.set_ylim(0, 135)
+    ax_conf_b.grid(axis="y", lw=0.3, color="#cccccc")
+    ax_conf_b.legend(loc="upper right", fontsize=6.3)
+    ax_conf_b.set_title("(c) Matched-recall FA/h", fontsize=8)
+
+    # (d) Held-out domain recall
+    x = rows(ROOT / "results" / "analysis" / "xdomain_by_run.csv")
+    confirm = rows(ROOT / "results" / "combined_confirm" / "runs.csv")
+    ref = {}
+    for arm, cfg in (("ctrl", "combined_xyv"), ("phases", "combined_phases")):
+        cell = [r for r in confirm if r["config"] == cfg and int(float(r["seed"])) in (1, 2, 3)]
+        ref[arm] = sum(float(r["num_warned"]) for r in cell) / sum(float(r["num_falls"]) for r in cell)
+    protos = [("urfd_to_le2i", "UR Fall$\\to$Le2i"), ("le2i_to_urfd", "Le2i$\\to$UR Fall"),
+              ("leave_coffee_room_out", "Leave Coffee out"), ("leave_home_out", "Leave Home out")]
+    for i, (key, label) in enumerate(reversed(protos)):
+        for arm, dy, mk, mfc in (("ctrl", -0.13, "o", INK), ("phases", 0.13, "o", "white")):
+            v = [float(r["recall"]) for r in x if r["protocol"] == key and r["arm"] == arm]
+            ax_heldout.scatter(v, [i + dy] * len(v), s=15, marker=mk, facecolors=mfc, edgecolors=INK if arm == "ctrl" else ACCENT, linewidths=1.0, zorder=3,
+                                label=("control" if arm == "ctrl" else "four-phase") if i == 0 else None)
+    ax_heldout.axvline(ref["ctrl"], color=ACCENT, ls=(0, (4, 2)), lw=0.9, zorder=1)
+    ax_heldout.set_yticks(range(len(protos)))
+    ax_heldout.set_yticklabels([lbl for _, lbl in reversed(protos)], fontsize=6.5)
+    ax_heldout.set_xlim(0, 1.02)
+    ax_heldout.set_ylim(-0.5, 3.6)
+    ax_heldout.set_xlabel("Recall on held-out domain")
+    ax_heldout.grid(axis="x", lw=0.3, color="#cccccc")
+    ax_heldout.legend(loc="lower right", handletextpad=0.2, borderpad=0.1, fontsize=6.3)
+    ax_heldout.set_title("(d) Held-out-domain recall", fontsize=8)
+
+    # (e), (f) Faithfulness gaps
+    d = json.loads((ROOT / "frontend" / "lib" / "faithfulness.json").read_text(encoding="utf-8"))
+    rows_ = [r for r in d["rows"] if r["benchmark"] != "Synthetic fixture"]
+    pick = [("UR Fall + Le2i (combined)", "combined_phases", "Combined, C"), ("UR Fall + Le2i (combined)", "combined", "Combined, B"),
+            ("Le2i", "ours_preimpact", "Le2i, full"), ("Le2i", "baseline_stgcn", "Le2i, baseline"),
+            ("UR Fall", "ours_preimpact", "UR Fall, full"), ("UR Fall", "baseline_stgcn", "UR Fall, baseline")]
+    entries = [("All runs (90)", d["overall"]["deletion"], d["overall"]["insertion"])]
+    for bench, variant, label in pick:
+        r = next(x for x in rows_ if x["benchmark"] == bench and x["variant"] == variant and x["method"] == "attention")
+        entries.append((label, r["deletion"], r["insertion"]))
+    for ax, key, title in ((ax_faith_a, 0, "(e) Deletion gap"), (ax_faith_b, 1, "(f) Insertion gap")):
+        for i, (label, dele, ins) in enumerate(reversed(entries)):
+            p = dele if key == 0 else ins
+            top = (i == len(entries) - 1)
+            col = ACCENT if top else INK
+            ax.plot([p["lo"], p["hi"]], [i, i], color=col, lw=1.2 if top else 0.9)
+            ax.plot([p["mean"]], [i], "D" if top else "o", ms=4.2 if top else 3.6, color=col)
+        ax.axvline(0, color=GREY, lw=0.7, ls=(0, (3, 2)))
+        ax.set_xlim(-0.27, 0.23)
+        ax.set_title(title, fontsize=8)
+        ax.set_xlabel("Gap v. random order")
+        ax.grid(axis="x", lw=0.3, color="#cccccc")
+    ax_faith_a.set_yticks(range(len(entries)))
+    ax_faith_a.set_yticklabels([e[0] for e in reversed(entries)], fontsize=6.3)
+    ax_faith_b.set_yticks(range(len(entries)))
+    ax_faith_b.set_yticklabels([])
+
+    fig.tight_layout(pad=0.4, h_pad=1.0, w_pad=0.7)
+    save(fig, "fig_results_grid")
+
+
 if __name__ == "__main__":
     fig_architecture()
     fig_protocol()
@@ -315,4 +430,5 @@ if __name__ == "__main__":
     fig_urfall()
     fig_confirmation()
     fig_heldout()
+    fig_results_grid()
     fig_faithfulness()

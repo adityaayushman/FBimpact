@@ -463,7 +463,7 @@ def build(out: Path) -> None:
         par.alignment = WD_ALIGN_PARAGRAPH.LEFT
         pf = par.paragraph_format
         pf.left_indent, pf.first_line_indent = Inches(0.3), Inches(-0.3)
-        pf.space_after, pf.line_spacing = Pt(2), 1.0
+        pf.space_after, pf.line_spacing = Pt(0), 1.0
         pf.tab_stops.add_tab_stop(Inches(0.3))
         style_run(par.add_run(f"[{i}]\t"), 8)
         add_runs(par, H(bp.REFS[key]), 8)
